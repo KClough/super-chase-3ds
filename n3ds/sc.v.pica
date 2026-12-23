@@ -1,0 +1,31 @@
+; Super Chase on the 3DS: the vertex shader of the Taito Z and Lucky & Wild ports (BSD-3-Clause, see third_party/LICENSE-LuckyWild.txt).
+; x, y = the top screen's NDC (landscape), z = -(priority + 1) / 17. The screen is mounted turned.
+; depth: how much of the eye shift a corner takes (0 = on the screen); eye.x = the shift, 0 without stereo;
+; eye.y = 1: round the shift to whole pixels (sprites: a fractional shift lets a piece's far edge sample the next
+; piece of the atlas); eye.z = pixels per NDC unit, eye.w = its inverse.
+.fvec eye
+.constf consts(1.0, 0.5, 0.0, 0.0)
+.out outpos position
+.out outtc0 texcoord0
+.alias inpos v0
+.alias intex v1
+.proc main
+	mov r0.xyz, inpos
+	mov r1.x, intex.z
+	mul r1.x, eye.x, r1.x
+	mul r3.x, eye.z, r1.x
+	add r3.x, consts.y, r3.x
+	flr r3.x, r3.x
+	mul r3.x, eye.w, r3.x
+	add r3.x, -r1.x, r3.x
+	mul r3.x, eye.y, r3.x
+	add r1.x, r1.x, r3.x
+	add r1.x, r0.x, r1.x
+	mov r2.x, r0.y
+	mov r2.y, -r1.x
+	mov r2.z, r0.z
+	mov r2.w, consts.x
+	mov outpos, r2
+	mov outtc0, intex.xyyy
+	end
+.end

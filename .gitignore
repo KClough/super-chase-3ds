@@ -1,0 +1,15 @@
+build/
+n3ds/out/
+ref/
+ref2/
+run/
+roms/
+bench/home-*/
+cfg/
+*.zip
+*.3dsx
+*.elf
+*.smdh
+__pycache__/
+.DS_Store
+ref*/
