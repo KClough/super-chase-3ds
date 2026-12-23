@@ -59,6 +59,8 @@ static void cell_order(void) { for (int y = 0; y < 8; y++) for (int x = 0; x < 8
 static u16 pal16[0x2000]; static u32 palcopy[0x2000];
 static u64 changed[8]; static bool all_colours = true;
 static bool any_col;
+static u32 col_ver[512];       /* changes of each colour group: a cached sprite piece keeps the count it was decoded at,
+                                  so colours changed while it was off screen still reach it */
 static void take_palette(sc_machine *m)
 {
     /* only the groups the main CPU wrote since the last picture (machine.c marks them) */
@@ -74,7 +76,7 @@ static void take_palette(sc_machine *m)
                 const u8 *p = m->palette + i * 4;
                 pal16[i] = (u16)((p[1] >> 3) << 11 | (p[2] >> 3) << 6 | (p[3] >> 3) << 1 | 1);
             }
-            changed[g >> 6] |= 1ull << (g & 63); any_col = true;
+            changed[g >> 6] |= 1ull << (g & 63); any_col = true; col_ver[g]++;
         }
     }
     memset(m->pal_dirty, 0, sizeof m->pal_dirty);
@@ -275,7 +277,7 @@ static void draw_text(sc_machine *m)
 static sc_piece pc[SC_MAX_PIECES]; static int npc;
 static C3D_Tex atlas;
 #define SLOTS 4096
-typedef struct { u32 key, used_at; } slotinfo;      /* used_at: the last picture that drew it */
+typedef struct { u32 key, used_at, ver; } slotinfo;      /* used_at: the last picture that drew it; ver: col_ver when decoded */
 static slotinfo slots[SLOTS]; static s16 hashtab[16384]; static u32 picture; static int clock_hand;
 static int find_slot(u32 key)
 {
@@ -291,7 +293,7 @@ static int tombs;
 static void decode_piece(sc_machine *m, int s, int code, int colour)
 {
     const u16 *pal = &pal16[colour << 4]; const u8 *t = m->sprites + (u32)code * 128;
-    int sx = (s & 63) * 2, sy = (s >> 6) * 2; u16 *tex = (u16 *)atlas.data;
+    int sx = (s & 63) * 2, sy = (s >> 6) * 2; u16 *tex = (u16 *)atlas.data; slots[s].ver = col_ver[colour & 0x1ff];
     for (int by = 0; by < 2; by++) fl_add(&fl_spr, tex + blockat(sx, sy + by, 128, 128), 256);
     for (int by = 0; by < 2; by++) for (int bx = 0; bx < 2; bx++) {
         u16 *o = tex + blockat(sx + bx, sy + by, 128, 128);
@@ -308,7 +310,7 @@ static int piece_slot(sc_machine *m, const sc_piece *p)
     int s = find_slot(key);
     if (s >= 0) {
         /* new colours: decode again, once a picture (a piece drawn many times is in use already) */
-        if (slots[s].used_at != picture && col_changed(p->colour)) decode_piece(m, s, p->code, p->colour);
+        if (slots[s].ver != col_ver[p->colour & 0x1ff]) decode_piece(m, s, p->code, p->colour);
         slots[s].used_at = picture; return s;
     }
     for (int k = 0; k < SLOTS; k++) {          /* the next slot not used by this picture */
